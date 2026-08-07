@@ -1,0 +1,20 @@
+name: VillageNamer
+version: 1.0
+main: top.miragedge.villagenamer.VillageNamerPlugin
+api-version: '1.21'
+author: FCelestial
+description: 村庄与村民命名系统
+
+commands:
+  village:
+    description: 村庄/村民命名管理
+    usage: /village <toggle|info|rename>
+    permission: villagenamer.use
+
+permissions:
+  villagenamer.use:
+    description: 允许使用 /village 命令
+    default: true
+  villagenamer.admin:
+    description: 管理员权限
+    default: op

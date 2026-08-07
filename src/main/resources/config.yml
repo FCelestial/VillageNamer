@@ -1,0 +1,36 @@
+# VillageNamer 配置
+# 村庄命名 + 村民命名插件
+
+# 村庄检测配置
+village:
+  # 检测间隔（tick，20 = 1秒）
+  scan-interval: 57
+  # 村庄名称显示时间（tick）
+  display-duration: 80
+  # 离开村庄多远后清除状态（格）
+  exit-range: 60
+
+# 村民命名配置
+villager:
+  # 是否启用村民命名
+  enabled: true
+  # 名字是否始终可见（否则只在光标悬停时显示）
+  name-always-visible: false
+  # 小村民是否继承父母姓氏
+  inherit-last-name: true
+  # 村民名字格式（{last}=姓, {first}=名）
+  name-format: "{last}{first}"
+  # 村民死亡广播范围（格，0=关闭，默认128）
+  death-broadcast-range: 128
+
+# 玩家默认设置
+player:
+  # 默认显示村庄名
+  show-village-name: true
+  # 默认显示村民名字
+  show-villager-name: true
+
+# 世界黑名单（不在此世界检测村庄）
+world-blacklist:
+  # - world_nether
+  # - world_the_end
