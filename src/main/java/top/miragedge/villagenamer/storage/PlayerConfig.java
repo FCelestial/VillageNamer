@@ -41,8 +41,16 @@ public class PlayerConfig {
             Type type = new TypeToken<Map<String, PlayerSettings>>(){}.getType();
             Map<String, PlayerSettings> loaded = gson.fromJson(reader, type);
             if (loaded != null) {
+                java.util.Map<UUID, PlayerSettings> parsed = new java.util.HashMap<>();
+                for (java.util.Map.Entry<String, PlayerSettings> e : loaded.entrySet()) {
+                    try {
+                        parsed.put(UUID.fromString(e.getKey()), e.getValue());
+                    } catch (IllegalArgumentException ex) {
+                        plugin.getLogger().warning("playerdata.json 含非法 UUID，已跳过: " + e.getKey());
+                    }
+                }
                 playerSettings.clear();
-                loaded.forEach((key, settings) -> playerSettings.put(UUID.fromString(key), settings));
+                playerSettings.putAll(parsed);
             }
         } catch (Exception e) {
             plugin.getLogger().warning("Failed to load playerdata.json: " + e.getMessage());

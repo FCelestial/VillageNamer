@@ -11,17 +11,37 @@ import top.miragedge.villagenamer.storage.VillageStorage;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.List;
 
+/**
+ * 周期性扫描玩家所在村庄并显示名称。
+ * <p>
+ * 注意：本任务的调度必须使用主线程（{@code runTaskTimer}），因为
+ * {@link StructureDetector#findVillageAt} 内部调用 {@link World#getStructures} 等
+ * Bukkit World API，只能在主线程调用（异步线程调用会抛异常/产生数据竞争）。
+ */
 public class VillageManager implements Runnable {
     private final VillageNamerPlugin plugin;
     private final VillageDisplay display;
     private final VillageStorage storage;
     private int taskId = -1;
 
-    // Track which village each player is in (key -> player UUID)
-    // Thread-safe: accessed from async scan task AND main thread (command handler)
-    private final ConcurrentHashMap<UUID, String> playerVillageMap = new ConcurrentHashMap<>();
+    /** 玩家当前跟踪的村庄：UUID -> 村庄信息（仅主线程访问） */
+    private final ConcurrentHashMap<UUID, TrackedVillage> playerVillageMap = new ConcurrentHashMap<>();
+
+    /** 玩家所在村庄的跟踪信息（key + 结构中心坐标，用于 exit-range 边界缓冲） */
+    private static final class TrackedVillage {
+        final String key;
+        final UUID worldId;
+        final int centerX;
+        final int centerZ;
+
+        TrackedVillage(String key, UUID worldId, int centerX, int centerZ) {
+            this.key = key;
+            this.worldId = worldId;
+            this.centerX = centerX;
+            this.centerZ = centerZ;
+        }
+    }
 
     public VillageManager(VillageNamerPlugin plugin) {
         this.plugin = plugin;
@@ -30,11 +50,11 @@ public class VillageManager implements Runnable {
     }
 
     /**
-     * Start the periodic village scan task.
+     * Start the periodic village scan task (main thread).
      */
     public void start() {
         int interval = plugin.getConfigManager().getVillageScanInterval();
-        taskId = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this, 60L, interval).getTaskId();
+        taskId = Bukkit.getScheduler().runTaskTimer(plugin, this, 60L, interval).getTaskId();
         plugin.getLogger().info("Village scan started (interval: " + interval + " ticks)");
     }
 
@@ -56,15 +76,32 @@ public class VillageManager implements Runnable {
     }
 
     /**
-     * Check a single player for village proximity.
-     * Thread-safe: can be called from async task or main thread.
+     * Check a single player for village proximity. 必须主线程调用。
      */
     public void checkPlayer(Player player) {
         if (!player.isOnline()) return;
-        if (!plugin.getPlayerConfig().isVillageDisplayEnabled(player.getUniqueId())) return;
+        UUID uid = player.getUniqueId();
 
-        // Check world blacklist
-        if (plugin.getConfigManager().isWorldBlacklisted(player.getWorld().getName())) return;
+        // 玩家关闭显示：清除跟踪
+        if (!plugin.getPlayerConfig().isVillageDisplayEnabled(uid)) {
+            handleExit(player, true);
+            return;
+        }
+
+        // 世界黑名单：不检测，并强制清除跟踪（避免跨世界残留）
+        if (plugin.getConfigManager().isWorldBlacklisted(player.getWorld().getName())) {
+            handleExit(player, true);
+            return;
+        }
+
+        // 主城等屏蔽区域内不显示村庄提示
+        if (plugin.getConfigManager().isInNoDisplayZone(
+                player.getWorld(),
+                player.getLocation().getX(),
+                player.getLocation().getZ())) {
+            handleExit(player, true);
+            return;
+        }
 
         World world = player.getWorld();
         int chunkX = player.getLocation().getBlockX() >> 4;
@@ -81,17 +118,16 @@ public class VillageManager implements Runnable {
                 // Check adjacent chunks
                 villageOpt = checkAdjacentChunks(world, chunkX, chunkZ, player);
                 if (villageOpt.isEmpty()) {
-                    handleExit(player);
+                    handleExit(player, false);
                     return;
                 }
                 structure = villageOpt.get();
             }
 
             String villageKey = StructureDetector.getVillageKey(world, structure);
-            String currentVillage = playerVillageMap.get(player.getUniqueId());
-
+            TrackedVillage current = playerVillageMap.get(uid);
             // If already in this village, skip
-            if (villageKey.equals(currentVillage)) {
+            if (current != null && current.key.equals(villageKey)) {
                 return;
             }
 
@@ -103,12 +139,12 @@ public class VillageManager implements Runnable {
             }
 
             // Display and track
-            final String finalName = villageName;
-            playerVillageMap.put(player.getUniqueId(), villageKey);
-            Bukkit.getScheduler().runTask(plugin, () -> display.showVillageName(player, finalName));
-
+            var bb = structure.getBoundingBox();
+            playerVillageMap.put(uid, new TrackedVillage(
+                    villageKey, world.getUID(), (int) bb.getCenterX(), (int) bb.getCenterZ()));
+            display.showVillageName(player, villageName);
         } else {
-            handleExit(player);
+            handleExit(player, false);
         }
     }
 
@@ -129,13 +165,26 @@ public class VillageManager implements Runnable {
     }
 
     /**
-     * Handle player leaving a village.
+     * 处理玩家离开村庄。
+     *
+     * @param force true 时无条件清除（屏蔽区域/黑名单/关闭显示）；
+     *              false 时按 exit-range 留出边界缓冲，避免在村庄边缘来回抖动导致标题闪烁
      */
-    private void handleExit(Player player) {
-        String previous = playerVillageMap.remove(player.getUniqueId());
-        if (previous != null) {
-            Bukkit.getScheduler().runTask(plugin, () -> display.clearVillageName(player));
+    private void handleExit(Player player, boolean force) {
+        TrackedVillage prev = playerVillageMap.remove(player.getUniqueId());
+        if (prev == null) return;
+
+        if (!force && prev.worldId.equals(player.getWorld().getUID())) {
+            int exitRange = plugin.getConfigManager().getVillageExitRange();
+            double dx = player.getLocation().getX() - prev.centerX;
+            double dz = player.getLocation().getZ() - prev.centerZ;
+            if (exitRange > 0 && dx * dx + dz * dz <= (double) exitRange * exitRange) {
+                // 仍在离开缓冲范围内：恢复跟踪，暂不清除显示
+                playerVillageMap.put(player.getUniqueId(), prev);
+                return;
+            }
         }
+        display.clearVillageName(player);
     }
 
     /**
@@ -149,6 +198,14 @@ public class VillageManager implements Runnable {
      * Get the village key for the player's current village.
      */
     public String getVillageKey(Player player) {
-        return playerVillageMap.get(player.getUniqueId());
+        TrackedVillage tracked = playerVillageMap.get(player.getUniqueId());
+        return tracked == null ? null : tracked.key;
+    }
+
+    /**
+     * 玩家退出时清理由本管理器持有的状态。
+     */
+    public void onPlayerQuit(UUID playerId) {
+        playerVillageMap.remove(playerId);
     }
 }

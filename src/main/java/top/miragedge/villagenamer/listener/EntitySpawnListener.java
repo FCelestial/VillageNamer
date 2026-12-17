@@ -4,7 +4,6 @@ import org.bukkit.entity.Villager;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
 import top.miragedge.villagenamer.VillageNamerPlugin;
 import top.miragedge.villagenamer.villager.NameInheritance;
@@ -16,11 +15,6 @@ public class EntitySpawnListener implements Listener {
     public EntitySpawnListener(VillageNamerPlugin plugin) {
         this.plugin = plugin;
         this.inheritance = new NameInheritance(plugin);
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onVillagerSpawn(CreatureSpawnEvent event) {
-        handleVillagerSpawn(event.getEntity());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

@@ -1,5 +1,5 @@
 name: VillageNamer
-version: 1.0
+version: 1.1.0
 main: top.miragedge.villagenamer.VillageNamerPlugin
 api-version: '1.21'
 author: FCelestial

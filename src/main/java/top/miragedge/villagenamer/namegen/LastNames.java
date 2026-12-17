@@ -1,5 +1,8 @@
 package top.miragedge.villagenamer.namegen;
 
+/**
+ * 常见中文姓氏库（单字姓）。
+ */
 public final class LastNames {
     public static final String[] NAMES = {
         "张", "王", "李", "赵", "刘",
@@ -27,4 +30,17 @@ public final class LastNames {
     public static final int COUNT = NAMES.length;
 
     private LastNames() {}
+
+    /**
+     * 判断给定字符串是否以本库中的真实姓氏开头。
+     * 用于甄别「老王」「阿强」这类昵称，避免把小村民的名字继承成「老小康」。
+     */
+    public static boolean isSurname(String value) {
+        if (value == null || value.isEmpty()) return false;
+        char c = value.charAt(0);
+        for (String surname : NAMES) {
+            if (surname.charAt(0) == c) return true;
+        }
+        return false;
+    }
 }

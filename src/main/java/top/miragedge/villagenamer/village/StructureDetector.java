@@ -31,6 +31,7 @@ public final class StructureDetector {
      * Scans the registry for all village-like structures, including custom ones from datapacks.
      * Must be called after server is fully loaded (in onEnable).
      */
+    @SuppressWarnings({"deprecation", "removal"}) // getKey() 在 1.21.4 中标记 forRemoval，但当前版本仍可用
     public static void init() {
         List<Structure> villageStructures = new ArrayList<>();
         villageStructures.addAll(List.of(VANILLA_VILLAGE_TYPES));

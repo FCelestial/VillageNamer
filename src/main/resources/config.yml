@@ -1,6 +1,10 @@
 # VillageNamer 配置
 # 村庄命名 + 村民命名插件
 
+# 调试日志（默认关闭；开启后输出兜底扫描等调试信息）
+debug:
+  logging: false
+
 # 村庄检测配置
 village:
   # 检测间隔（tick，20 = 1秒）
@@ -9,6 +13,22 @@ village:
   display-duration: 80
   # 离开村庄多远后清除状态（格）
   exit-range: 60
+  # 不显示村庄提示的区域（如主城/出生点保护区）。
+  # 支持两种写法（二选一；可配置多个）：
+  #   1) 圆形：以 (center-x, center-z) 为圆心、radius 格为半径
+  #   2) 方形：min-x / max-x / min-z / max-z 围成的矩形
+  # 示例：world 世界中坐标 |x|<=800 且 |z|<=800 的主城区域不显示村庄提示：
+  no-display-zones:
+    # - world: world
+    #   min-x: -800
+    #   max-x: 800
+    #   min-z: -800
+    #   max-z: 800
+    # 圆形示例：以 (0,0) 为中心半径 800 格
+    # - world: world
+    #   center-x: 0
+    #   center-z: 0
+    #   radius: 800
 
 # 村民命名配置
 villager:

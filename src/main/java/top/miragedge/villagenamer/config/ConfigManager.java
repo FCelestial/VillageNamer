@@ -1,22 +1,32 @@
 package top.miragedge.villagenamer.config;
 
-import top.miragedge.villagenamer.VillageNamerPlugin;
+import org.bukkit.World;
 import org.bukkit.configuration.file.FileConfiguration;
+import top.miragedge.villagenamer.VillageNamerPlugin;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public class ConfigManager {
     private final VillageNamerPlugin plugin;
-    private FileConfiguration config;
+    private volatile FileConfiguration config;
+    private volatile List<NoDisplayZone> noDisplayZones = List.of();
 
     public ConfigManager(VillageNamerPlugin plugin) {
         this.plugin = plugin;
-        this.config = plugin.getConfig();
+        reload();
     }
 
     public void reload() {
         plugin.reloadConfig();
         this.config = plugin.getConfig();
+        this.noDisplayZones = parseNoDisplayZones();
+    }
+
+    // === Debug logging ===
+    public boolean isDebugLoggingEnabled() {
+        return config.getBoolean("debug.logging", false);
     }
 
     // === Village detection ===
@@ -30,6 +40,28 @@ public class ConfigManager {
 
     public int getVillageExitRange() {
         return Math.max(10, config.getInt("village.exit-range", 60));
+    }
+
+    // === No-display zones ===
+    /** 判断某世界坐标是否处于「不显示村庄提示」的屏蔽区域内。 */
+    public boolean isInNoDisplayZone(World world, double x, double z) {
+        for (NoDisplayZone zone : noDisplayZones) {
+            if (zone.contains(world, x, z)) return true;
+        }
+        return false;
+    }
+
+    public List<NoDisplayZone> getNoDisplayZones() {
+        return noDisplayZones;
+    }
+
+    private List<NoDisplayZone> parseNoDisplayZones() {
+        List<NoDisplayZone> zones = new ArrayList<>();
+        for (Map<?, ?> raw : config.getMapList("village.no-display-zones")) {
+            NoDisplayZone zone = NoDisplayZone.parse(raw);
+            if (zone != null) zones.add(zone);
+        }
+        return zones;
     }
 
     // === Villager naming ===

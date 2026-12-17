@@ -3,6 +3,7 @@ package top.miragedge.villagenamer.villager;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Villager;
 import top.miragedge.villagenamer.VillageNamerPlugin;
+import top.miragedge.villagenamer.namegen.LastNames;
 import top.miragedge.villagenamer.namegen.NameGenerator;
 
 import java.util.List;
@@ -43,6 +44,11 @@ public class NameInheritance {
             // Inherit last name from parent
             String parentName = plugin.getVillagerNamer().getNameFromPDC(parent);
             String lastName = NameGenerator.getLastName(parentName);
+            // 「老王」「阿强」等昵称没有真实姓氏，直接随机取名
+            if (!LastNames.isSurname(lastName)) {
+                plugin.getVillagerNamer().nameVillager(baby);
+                return;
+            }
             String babyName = NameGenerator.generateBabyName(lastName);
             plugin.getVillagerNamer().nameVillager(baby, babyName);
         } else {
